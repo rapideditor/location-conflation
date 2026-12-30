@@ -79,6 +79,42 @@ describe('registerLocationSets', () => {
 });
 
 
+describe('registerLocationSets without geometry', () => {
+
+  it('does not resolve country-coder locations', () => {
+    const loco = new LocationConflation(sample.featureCollection);
+    loco.registerLocationSets([
+      { locationSet: { include: ['de', '150'], exclude: ['fr', '039'] } },   // 150 = Europe, 039 = Southern Europe
+      { locationSet: { include: ['philly_metro.geojson', [8.67039, 49.41882]] } }
+    ]);
+
+    // Only the world, the custom .geojson, and the point (which the spatial index needs) are in the cache.
+    const countryCoderIDs = [...loco._cache.keys()].filter(id => /^Q/.test(id));
+    expect(countryCoderIDs).toEqual(['Q2']);
+    expect(loco._cache.has('[8.67039,49.41882]')).toBe(true);
+  });
+
+  it('gives the same area whether or not the location was resolved before', () => {
+    const include = ['150'];
+    const before = new LocationConflation();
+    const resolvedArea = before.resolveLocation('150').feature.properties.area;
+    before.registerLocationSets([{ locationSet: { include } }]);
+    const after = new LocationConflation();
+    after.registerLocationSets([{ locationSet: { include } }]);
+
+    const area = after.getLocationSetArea('+[Q46]')!;
+    expect(before.getLocationSetArea('+[Q46]')).toBe(area);
+    expect(Math.abs(area - resolvedArea) / resolvedArea).toBeLessThan(0.0001);   // sum of the members, not their union
+  });
+
+  it('gives exactly the resolved area for a country without members', () => {
+    const loco = new LocationConflation();
+    loco.registerLocationSets([{ locationSet: { include: ['de'] } }]);
+    expect(loco.getLocationSetArea('+[Q183]')).toBe(loco.resolveLocation('de').feature.properties.area);
+  });
+});
+
+
 describe('locationSetsAt', () => {
 
   it('returns world (+[Q2]) before registerLocationSets is called', () => {
@@ -264,6 +300,58 @@ describe('rebuildIndex', () => {
     results = loco.locationSetsAt([0, 0]);
     expect(results.has('+[region_a.geojson]')).toBeTruthy();
     expect(results.has('+[region_b.geojson]')).toBeTruthy();
+  });
+});
+
+
+describe('lazy index', () => {
+  const ID = '+[region.geojson]';
+  const square = (lon: number): GeoJSON.FeatureCollection => ({
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      id: 'region.geojson',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [[[lon, 0], [lon + 10, 0], [lon + 10, 10], [lon, 10], [lon, 0]]] }
+    }]
+  });
+
+  it('locationSetsAt follows features as they are replaced, removed, added and cleared', () => {
+    const loco = new LocationConflation(square(0));
+    loco.registerLocationSets([{ locationSet: { include: ['region.geojson'] } }]);
+    expect(loco.locationSetsAt([5, 5]).has(ID)).toBe(true);
+
+    loco.addFeatures(square(20));   // replaces it
+    expect(loco.locationSetsAt([5, 5]).has(ID)).toBe(false);
+    expect(loco.locationSetsAt([25, 5]).has(ID)).toBe(true);
+
+    loco.removeFeatures('region.geojson');
+    expect(loco.locationSetsAt([25, 5]).has(ID)).toBe(false);
+
+    loco.addFeatures(square(20));
+    expect(loco.locationSetsAt([25, 5]).has(ID)).toBe(true);
+
+    loco.clearFeatures();
+    expect(loco.locationSetsAt([25, 5]).has(ID)).toBe(false);
+  });
+
+  it('rebuildIndex picks up a change made through `_cache`', () => {
+    const loco = new LocationConflation(square(0));
+    loco.registerLocationSets([{ locationSet: { include: ['region.geojson'] } }]);
+    expect(loco.locationSetsAt([5, 5]).has(ID)).toBe(true);
+
+    loco._cache.delete('region.geojson');
+    loco.rebuildIndex();
+    expect(loco.locationSetsAt([5, 5]).has(ID)).toBe(false);
+  });
+
+  it('a bad geometry only makes the first lookup throw', () => {
+    const fc = square(0);
+    (fc.features[0]!.geometry as GeoJSON.Polygon).coordinates = [];
+    const loco = new LocationConflation(fc);
+    loco.registerLocationSets([{ locationSet: { include: ['region.geojson'] } }]);
+    expect(() => loco.locationSetsAt([5, 5])).toThrow();
+    expect(loco.locationSetsAt([5, 5]).has('+[Q2]')).toBe(true);
   });
 });
 

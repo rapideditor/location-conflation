@@ -61,6 +61,9 @@ export class LocationConflation {
   // Internal cache of registered LocationSetID → approximate area in km²
   private _registered: Map<LocationSetID, number>;
 
+  // Internal cache of country-coder LocationID → approximate area in km² (see `_registerLocation`)
+  private _areas: Map<LocationID, number>;
+
   // Spatial index state, built by `registerLocationSets()` and rebuilt by `rebuildIndex()`.
   // Inverted index: locationID → Set of locationSetIDs that include/exclude that component location.
   // Reads as English: "the sets including this location" / "the sets excluding this location".
@@ -70,6 +73,10 @@ export class LocationConflation {
   // A `WhichPolygon` spatial index for custom .geojson and point-radius features only.
   // CountryCoder regions are looked up via CountryCoder's own spatial index.
   private _spatialIndex: ReturnType<typeof whichPolygon<{ id: string }>> | null;
+
+  // Whether something has changed since the spatial index was built.
+  // If so, the next call to `locationSetsAt()` will rebuild it.
+  private _isIndexStale: boolean;
 
 
   /**
@@ -84,14 +91,16 @@ export class LocationConflation {
     this._registered = new Map();
     this._setsIncluding = new Map();
     this._setsExcluding = new Map();
+    this._areas = new Map();
     this._spatialIndex = null;
+    this._isIndexStale = true;
 
     // Load any .geojson features from the input FeatureCollection.
     if (fc) {
       this.addFeatures(fc);
     }
 
-    this._setupWorld();  // will also call rebuildIndex()
+    this._setupWorld();
   }
 
 
@@ -125,7 +134,7 @@ export class LocationConflation {
     };
 
     this._resolved.set('Q2', WORLD_LOCATION);
-    this.registerLocationSets([WORLD_LOCATIONSET]);  // will also call rebuildIndex()
+    this.registerLocationSets([WORLD_LOCATIONSET]);  // will also mark the index as stale
   }
 
 
@@ -198,7 +207,7 @@ export class LocationConflation {
       this._resolved.set(id, lcFeature);
     }
 
-    this.rebuildIndex();   // Need to rebuild the index after adding new locations.
+    this._isIndexStale = true;   // Need to rebuild the index after adding new locations.
   }
 
 
@@ -221,7 +230,7 @@ export class LocationConflation {
       this._resolved.delete(id.toLowerCase());
     }
 
-    this.rebuildIndex();   // Need to rebuild the index after removing locations.
+    this._isIndexStale = true;   // Need to rebuild the index after removing locations.
   }
 
 
@@ -239,7 +248,7 @@ export class LocationConflation {
    */
   clearFeatures(): void {
     this._resolved.clear();
-    this._setupWorld();  // will also call rebuildIndex()
+    this._setupWorld();
   }
 
 
@@ -537,6 +546,36 @@ export class LocationConflation {
 
 
   /**
+   * Validates one component location of a locationSet, and gets what the index needs to know about it.
+   *
+   * A country-coder region is not resolved here.  We only need its area, but resolving it would clone its
+   * geometry, or for a region made of members, union them all together. (this is slow)
+   * Instead we add up the areas of the members.  They hardly overlap, so this is within 0.01% of the area
+   * of the union, and exactly the same for a region without members.
+   *
+   * Points and custom `.geojson` are resolved, because the spatial index needs their geometry.
+   *
+   * @param location - Location to register
+   * @returns The stable identifier of the location, and its approximate area in km²
+   * @throws  Throws Error if the given location is invalid or cannot be resolved.
+   */
+  private _registerLocation(location: Location): { id: LocationID; area: number } {
+    const { id, type } = this.validateLocation(location);
+
+    if (type !== 'countrycoder' || id === 'Q2') {   // 'Q2' is our custom World location, see `_setupWorld`
+      return { id, area: this.resolveLocation(location).feature.properties.area };
+    }
+
+    let area = this._areas.get(id);
+    if (area === undefined) {
+      area = _getArea(CountryCoder.aggregateFeature(id)!.geometry);
+      this._areas.set(id, area);
+    }
+    return { id, area };
+  }
+
+
+  /**
    * Registers `locationSet`-bearing objects so that {@link locationSetsAt} can tell you
    * which of them cover a given point.
    *
@@ -553,12 +592,13 @@ export class LocationConflation {
    * - Individual invalid `include` / `exclude` components are silently ignored.
    *
    * This method **accumulates** — calling it multiple times (e.g. for different data sources)
-   * inserts all locationSets into the same index.  The spatial index is rebuilt automatically.
+   * inserts all locationSets into the same index.  The spatial index is rebuilt automatically,
+   * the next time that {@link locationSetsAt} needs it.
    * To reset the index entirely, create a new `LocationConflation` instance.
    *
    * Note: this does **not** resolve each locationSet to a combined polygon — that expensive
    * clipping step is deferred to {@link resolveLocationSet}, called only when the caller
-   * actually needs the GeoJSON geometry.
+   * actually needs the GeoJSON geometry.  It doesn't resolve the country-coder components either.
    *
    * @param objects - Objects with a `locationSet` property to index.
    * @returns The same array of objects, narrowed to guarantee `locationSetID` is set.
@@ -599,14 +639,14 @@ export class LocationConflation {
 
       for (const location of (locationSet.include ?? [])) {
         // Silently skip invalid/unresolvable locations in batch mode.
-        let resolved: ResolvedLocation;
+        let registered: { id: LocationID; area: number };
         try {
-          resolved = this.resolveLocation(location);
+          registered = this._registerLocation(location);
         } catch {
           continue;
         }
-        const locationID: LocationID = resolved.id;
-        area += resolved.feature.properties.area;
+        const locationID: LocationID = registered.id;
+        area += registered.area;
 
         let s = this._setsIncluding.get(locationID);
         if (!s) { s = new Set(); this._setsIncluding.set(locationID, s); }
@@ -615,13 +655,12 @@ export class LocationConflation {
 
       for (const location of (locationSet.exclude ?? [])) {
         // Silently skip invalid/unresolvable locations in batch mode.
-        let resolved: ResolvedLocation;
+        let locationID: LocationID;
         try {
-          resolved = this.resolveLocation(location);
+          locationID = this._registerLocation(location).id;
         } catch {
           continue;
         }
-        const locationID: LocationID = resolved.id;
 
         let s = this._setsExcluding.get(locationID);
         if (!s) { s = new Set(); this._setsExcluding.set(locationID, s); }
@@ -631,7 +670,7 @@ export class LocationConflation {
       this._registered.set(locationSetID, area);
     }
 
-    this.rebuildIndex();
+    this._isIndexStale = true;
 
     return objects as unknown as (T & HasLocationSetID)[];
   }
@@ -641,11 +680,13 @@ export class LocationConflation {
    * Rebuilds the internal spatial index from the current cache and inverted index.
    *
    * Normally you don't need to call this yourself — {@link registerLocationSets},
-   * {@link addFeatures}, {@link removeFeatures}, and {@link clearFeatures} all rebuild
-   * the index automatically when appropriate.  Call it manually only if you've mutated
+   * {@link addFeatures}, {@link removeFeatures}, and {@link clearFeatures} all mark the index
+   * as stale, and {@link locationSetsAt} rebuilds it if so.  Call it manually only if you've mutated
    * the cache through the (deprecated) `_cache` getter.
    */
   rebuildIndex(): void {
+    this._isIndexStale = false;   // (first, so that a bad geometry can't make every lookup throw)
+
     // Collect all unique component locationIDs referenced by the inverted index.
     const allLocationIDs = new Set([
       ...this._setsIncluding.keys(),
@@ -743,6 +784,7 @@ export class LocationConflation {
 
     // Custom .geojson and point-radius components: use our which-polygon index
     // which-polygon returns null (not []) when multi=true and no matches
+    if (this._isIndexStale) this.rebuildIndex();
     if (isValidPoint && this._spatialIndex) {
       for (const props of (this._spatialIndex(loc, true) ?? [])) {
         gather(props.id);
