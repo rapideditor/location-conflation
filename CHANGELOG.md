@@ -16,14 +16,17 @@ _Breaking changes, which may affect downstream projects, are marked with a_ тЪая
 [#xx]: https://github.com/rapideditor/location-conflation/issues/xx
 -->
 
-# 4.0.1
-##### TBD
-* `registerLocationSets()` is about 10 times faster, because it no longer resolves country-coder locations to geometry just to get their areas ([#89])
+# 4.1.0
+##### 2026-Dec-30
+* `registerLocationSets()` is about 10 times faster, because it no longer resolves country-coder locations to geometry just to get their areas ([#89], [#90])
   * The area of a region made of members (e.g. `150`, Europe) is now the sum of its members' areas, which is within 0.01% of what it was
   * Registered country-coder locations are no longer put in the cache of resolved features. They are resolved if you ask for them
-* The spatial index is rebuilt when `locationSetsAt()` next needs it, instead of at the end of every call that changes it ([#89])
+* The spatial index is rebuilt when `locationSetsAt()` next needs it, instead of at the end of every call that changes it ([#89], [#90])
+  * A custom feature with no coordinates now throws an error from the first call to `locationSetsAt()`, instead of when it is added or registered
+* Update dependencies
 
 [#89]: https://github.com/rapideditor/location-conflation/issues/89
+[#90]: https://github.com/rapideditor/location-conflation/issues/90
 
 
 # 4.0.0
