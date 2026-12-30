@@ -1,5 +1,9 @@
 # Completed
 
+## December 2026
+
+- **Registering locationSets no longer builds geometry** (#89). `registerLocationSets()` takes about 25 ms for the name-suggestion-index's 50,394 items, instead of 290 to 410. Checked against v4.0.0 with NSI's data: the same ids, the same results at 6,000 points and in random sequences of adding, removing, clearing and registering, and the same order by area.
+
 ## November 2026
 
 - **Released v4.0.0** (2026-11-14), with the work below. Breaking: ESM only, `addFeatures()` skips non-polygon features, and empty clip results are an empty `MultiPolygon`. `CHANGELOG.md` has the details. Learnings from the upgrade playbooks went back to agent-practices ([agent-practices#13](https://github.com/rapideditor/agent-practices/pull/13)).

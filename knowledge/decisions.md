@@ -9,6 +9,16 @@ v4 dropped the CommonJS build. The `require` condition in `exports` points at th
 - **Keep it loadable by `require()`**: no top-level `await` in `src/`, and `require` must stay before `browser` in `exports`, or bundlers targeting browsers pick the IIFE, which has no exports.
 - **IIFE bundle unchanged**: `dist/js/location-conflation.iife.js` keeps its path, because CDN users and the demo site load it by URL.
 
+## Registering doesn't resolve country-coder locations (2026-12)
+
+`registerLocationSets()` needs the id and rough area of each location, not its geometry. Resolving a region made of members unions them (73 ms for Europe), and that was most of the time it took.
+
+- **Area**: the sum of the members' areas. Members hardly overlap: over all of country-coder's regions the worst is 0.0045% (Northern America). A region without members gets exactly the area it resolves to.
+- **`getLocationSetArea()` always uses that sum**, even if the location was resolved before, so the area doesn't depend on the order of calls. The `area` of a resolved feature is still measured from its geometry, so the two can differ by that much.
+- **Points and `.geojson` are still resolved**, since `rebuildIndex()` needs their polygons and they're cheap.
+- **The index is rebuilt lazily**: anything that changes it only sets a flag, and `locationSetsAt()` rebuilds it. A rebuild takes about 1 ms, so there's no check for whether a change really affects the index.
+- **A bad polygon** (e.g. no coordinates) now throws from the first lookup, not from registering. `rebuildIndex()` clears the flag first, so it throws once instead of on every lookup.
+
 ## World locationSet is always registered (2026-04)
 
 LocationConflation pre-registers the world location (`Q2`) and the locationSet `+[Q2]` on construction, and again after `clearFeatures()`, so the index never starts empty. `locationSetsAt()` returns `+[Q2]` for any valid point, even before callers register anything.

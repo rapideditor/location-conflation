@@ -193,6 +193,8 @@ Builds an inverted spatial index from objects that contain a `locationSet` prope
 > - Objects with a missing, empty, or invalid `locationSet` fall back to world (`+[Q2]`).
 > - Individual invalid `include`/`exclude` components are silently ignored.
 
+This method doesn't resolve country-coder locations to geometry, so it's cheap to register thousands of objects at startup.
+
 This method **accumulates** — calling it multiple times adds to the same index. To reset, construct a new `LocationConflation` instance.
 
 ```js
@@ -214,7 +216,7 @@ loco.rebuildIndex(): void
 Rebuilds the internal spatial index from currently indexed locationSets and cached features.
 
 > [!NOTE]
-> Normally you don't need to call this yourself — `registerLocationSets`, `addFeatures`, `removeFeatures`, and `clearFeatures` all rebuild the index automatically.
+> Normally you don't need to call this yourself — `registerLocationSets`, `addFeatures`, `removeFeatures`, and `clearFeatures` all mark the index as stale, and the next call to `locationSetsAt` rebuilds it. Call it only if you changed the features through `_cache`.
 
 ### `locationSetsAt`
 
@@ -243,7 +245,7 @@ loco.getLocationSetArea(locationSetID: LocationSetID): number | undefined
 Returns the approximate area (in km²) of an indexed locationSet, or `undefined` if it has not been indexed.
 
 > [!NOTE]
-> The area is the sum of `include` component areas computed during `registerLocationSets`. It does not subtract `exclude` areas.
+> The area is the sum of `include` component areas computed during `registerLocationSets`. It does not subtract `exclude` areas. For a country-coder region made of members (e.g. `150`, Europe), it's the sum of the members' areas, within 0.01% of the area that `resolveLocation` gives.
 
 ---
 
