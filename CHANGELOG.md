@@ -19,6 +19,7 @@ _Breaking changes, which may affect downstream projects, are marked with a_ тЪая
 # 4.1.1
 ##### TBD
 * The coordinates of point-radius circles are no longer rounded to 3 decimals, which could distort or collapse circles smaller than about 1 km
+* The `area` of a resolved feature, and the areas from `locationSetsAt()` and `getLocationSetArea()`, are no longer rounded to 2 decimals, which gave circles with a radius under about 40 m an area of 0
 * Remove the `geojson-precision` dependency
 
 

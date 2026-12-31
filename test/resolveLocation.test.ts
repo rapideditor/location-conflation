@@ -18,7 +18,7 @@ describe('resolveLocation', () => {
       expect(result.location).toBe(location);
       expect(result.feature.id).toBe('[0,0]');
       expect(result.feature.properties.id).toBe('[0,0]');
-      expect(result.feature.properties.area).toBe(1963.5);      // area = Pi * 25 * 25
+      expect(result.feature.properties.area).toBe(Math.PI * 25 * 25);
     });
 
     it('valid [lon, lat, radius] Array returns a feature match', () => {
@@ -28,7 +28,7 @@ describe('resolveLocation', () => {
       expect(result.location).toBe(location);
       expect(result.feature.id).toBe('[0,0,100]');
       expect(result.feature.properties.id).toBe('[0,0,100]');
-      expect(result.feature.properties.area).toBe(31415.93);    // area = Pi * 100 * 100
+      expect(result.feature.properties.area).toBe(Math.PI * 100 * 100);
     });
 
     it('a very small circle keeps its shape', () => {
@@ -46,6 +46,11 @@ describe('resolveLocation', () => {
         const dy = (y! - lat) * kmPerDegree;
         expect(Math.hypot(dx, dy)).toBeCloseTo(radius, 6);
       }
+    });
+
+    it('a very small circle has a nonzero area', () => {
+      const result = loco.resolveLocation([8.67039, 49.41882, 0.01]);   // 10 m
+      expect(result.feature.properties.area).toBeCloseTo(0.000314159, 9);
     });
 
     it('invalid [lon, lat] Array throws an error', () => {
