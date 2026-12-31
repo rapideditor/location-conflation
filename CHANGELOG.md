@@ -17,13 +17,17 @@ _Breaking changes, which may affect downstream projects, are marked with a_ ⚠�
 -->
 
 # 5.0.0
-##### TBD
-* ⚠️  `locationSetsAt()` now returns a `ReadonlyMap`, which is shared between calls and must not be modified
+##### 2026-Dec-31
+* ⚠️  `locationSetsAt()` now returns a `ReadonlyMap`, which is shared between calls and must not be modified ([#92])
   * TypeScript code that declares the result as a `Map` needs to change it to `ReadonlyMap`. To get a `Map` that you can modify, make a copy: `new Map(result)`
-* `locationSetsAt()` is up to 8 times faster, because points covered by the same locations share one result
-* The coordinates of point-radius circles are no longer rounded to 3 decimals, which could distort or collapse circles smaller than about 1 km
-* The `area` of a resolved feature, and the areas from `locationSetsAt()` and `getLocationSetArea()`, are no longer rounded to 2 decimals, which gave circles with a radius under about 40 m an area of 0
-* Remove the `geojson-precision` dependency
+* `locationSetsAt()` is up to 8 times faster, because points covered by the same locations share one result ([#92])
+* The coordinates of point-radius circles are no longer rounded to 3 decimals, which could distort or collapse circles smaller than about 1 km ([#91])
+* The `area` of a resolved feature, and the areas from `locationSetsAt()` and `getLocationSetArea()`, are no longer rounded to 2 decimals, which gave circles with a radius under about 40 m an area of 0 ([#91])
+* Remove the `geojson-precision` dependency ([#91])
+* Update dependencies
+
+[#91]: https://github.com/rapideditor/location-conflation/issues/91
+[#92]: https://github.com/rapideditor/location-conflation/issues/92
 
 
 # 4.1.0
