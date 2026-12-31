@@ -356,6 +356,59 @@ describe('lazy index', () => {
 });
 
 
+describe('shared results', () => {
+  const ID = '+[region.geojson]';
+  const fc: GeoJSON.FeatureCollection = {
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      id: 'region.geojson',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [[[8, 49], [9, 49], [9, 50], [8, 50], [8, 49]]] }
+    }]
+  };
+
+  it('points covered by the same locations share one result', () => {
+    const loco = new LocationConflation(fc);
+    loco.registerLocationSets([{ locationSet: { include: ['de'] } }, { locationSet: { include: ['region.geojson'] } }]);
+    const inside = loco.locationSetsAt([8.68, 49.42]);   // Heidelberg
+    expect(loco.locationSetsAt([8.40, 49.01])).toBe(inside);   // Karlsruhe
+    expect([...inside.keys()].sort()).toEqual(['+[Q183]', '+[Q2]', ID]);
+  });
+
+  it('points covered by different locations have their own results', () => {
+    const loco = new LocationConflation(fc);
+    loco.registerLocationSets([{ locationSet: { include: ['de'] } }, { locationSet: { include: ['region.geojson'] } }]);
+    expect(loco.locationSetsAt([8.68, 49.42]).has(ID)).toBe(true);    // Heidelberg, in the region
+    const outside = loco.locationSetsAt([13.4, 52.5]);                // Berlin, not in the region
+    expect([...outside.keys()].sort()).toEqual(['+[Q183]', '+[Q2]']);
+  });
+
+  it('an out-of-range point matches nothing, even after a valid point that no location covers', () => {
+    const loco = new LocationConflation();
+    expect([...loco.locationSetsAt([-30, 0]).keys()]).toEqual(['+[Q2]']);   // mid-Atlantic
+    expect(loco.locationSetsAt([200, 95]).size).toBe(0);
+  });
+
+  it('registering another locationSet gives a new result, and leaves the old one as it was', () => {
+    const loco = new LocationConflation(fc);
+    const before = loco.locationSetsAt([8.68, 49.42]);
+    loco.registerLocationSets([{ locationSet: { include: ['de'] } }]);
+    expect(loco.locationSetsAt([8.68, 49.42]).has('+[Q183]')).toBe(true);
+    expect(before.has('+[Q183]')).toBe(false);
+  });
+
+  it('registering a locationSet that excludes a location is seen too', () => {
+    const loco = new LocationConflation(fc);
+    loco.registerLocationSets([{ locationSet: { include: ['region.geojson'] } }]);
+    loco.locationSetsAt([8.68, 49.42]);
+    loco.registerLocationSets([{ locationSet: { include: ['de'], exclude: ['region.geojson'] } }]);
+    expect(loco.locationSetsAt([8.68, 49.42]).has('+[Q183]-[region.geojson]')).toBe(false);
+    expect(loco.locationSetsAt([13.4, 52.5]).has('+[Q183]-[region.geojson]')).toBe(true);
+  });
+});
+
+
 describe('getLocationSetArea', () => {
 
   it('returns the area of a registered locationSet', () => {

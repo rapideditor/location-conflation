@@ -221,7 +221,7 @@ Rebuilds the internal spatial index from currently indexed locationSets and cach
 ### `locationSetsAt`
 
 ```ts
-loco.locationSetsAt(point: Vec2): Map<LocationSetID, number>
+loco.locationSetsAt(point: Vec2): ReadonlyMap<LocationSetID, number>
 ```
 
 Returns a `Map` of the indexed locationSets whose resolved area covers the point `[lon, lat]`, mapped to their approximate area in km².
@@ -235,6 +235,9 @@ if (hits.has('+[Q30]')) { /* US preset applies here */ }
 // Iterate smallest-first:
 const sorted = [...hits.entries()].sort((a, b) => a[1] - b[1]);
 ```
+
+> [!IMPORTANT]
+> Don't modify the returned `Map`. It's shared by every call for a point covered by the same locations, so a change to it would show up in later results. TypeScript enforces this with the `ReadonlyMap` type, but JavaScript doesn't. If you need one to change, make a copy: `new Map(hits)`.
 
 ### `getLocationSetArea`
 
