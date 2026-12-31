@@ -50,7 +50,7 @@
   },
   "dependencies": {
     "@mapbox/geojson-area": "^0.3.0",
-    "@rapideditor/country-coder": "^6.0.0",
+    "@rapideditor/country-coder": "^6.1.0",
     "@types/geojson": "^7946.0.16",
     "circle-to-polygon": "^2.2.0",
     "json-stringify-pretty-compact": "^4.0.0",
@@ -60,7 +60,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.6",
     "@types/bun": "^1.5.0",
-    "oxlint": "^1.99.0",
+    "oxlint": "^1.100.0",
     "publint": "^0.3.25",
     "typescript": "^7.1.2"
   },
