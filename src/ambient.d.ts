@@ -36,19 +36,6 @@ declare module 'circle-to-polygon' {
 }
 
 
-declare module 'geojson-precision' {
-  import type { GeoJSON } from 'geojson';
-  /**
-   * Reduce the precision of GeoJSON coordinates.
-   * @param  geojson - Any GeoJSON object
-   * @param  coordinatePrecision - Number of decimal places for coordinates
-   * @param  extrasPrecision - Number of decimal places for extra coordinate values (e.g. elevation)
-   * @returns A new GeoJSON object with reduced precision
-   */
-  export default function parse<T extends GeoJSON>(t: T, coordinatePrecision?: number, extrasPrecision?: number): T;
-}
-
-
 declare module 'which-polygon' {
   type Vec2 = [longitude: number, latitude: number];
   type Vec4 = [minX: number, minY: number, maxX: number, maxY: number];

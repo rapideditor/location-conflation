@@ -2,7 +2,6 @@ import * as CountryCoder from '@rapideditor/country-coder';
 import * as Polyclip from 'polyclip-ts';
 import calcArea from '@mapbox/geojson-area';
 import circleToPolygon from 'circle-to-polygon';
-import precision from 'geojson-precision';
 import prettyStringify from 'json-stringify-pretty-compact';
 import whichPolygon from 'which-polygon';
 import type * as GeoJSON from 'geojson';
@@ -369,17 +368,13 @@ export class LocationConflation {
       const lat = location[1];
       const radius = location[2] || 25;  // km
       const EDGES = 10;
-      const PRECISION = 3;
       const area = Math.PI * radius * radius;   // km²
-      const feature: LocoFeature = precision(
-        {
-          type: 'Feature',
-          id,
-          properties: { id, area: Number(area.toFixed(2)) },
-          geometry: circleToPolygon([lon, lat], radius * 1000, EDGES),  // km to m
-        },
-        PRECISION
-      );
+      const feature: LocoFeature = {
+        type: 'Feature',
+        id,
+        properties: { id, area: Number(area.toFixed(2)) },
+        geometry: circleToPolygon([lon, lat], radius * 1000, EDGES),  // km to m
+      };
       this._resolved.set(id, feature);
       return { ...valid, feature };
     }

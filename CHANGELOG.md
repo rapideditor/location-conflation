@@ -16,6 +16,12 @@ _Breaking changes, which may affect downstream projects, are marked with a_ тЪая
 [#xx]: https://github.com/rapideditor/location-conflation/issues/xx
 -->
 
+# 4.1.1
+##### TBD
+* The coordinates of point-radius circles are no longer rounded to 3 decimals, which could distort or collapse circles smaller than about 1 km
+* Remove the `geojson-precision` dependency
+
+
 # 4.1.0
 ##### 2026-Dec-30
 * `registerLocationSets()` is about 10 times faster, because it no longer resolves country-coder locations to geometry just to get their areas ([#89], [#90])
