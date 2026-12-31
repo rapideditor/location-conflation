@@ -2,6 +2,7 @@
 
 ## December 2026
 
+- **Point-radius circles are no longer rounded.** Rounding to 3 decimals (a grid of about 111 m) dated from the start of the project, and it distorted small circles or made them invalid. Unrounded circles don't need a minimum radius, and `geojson-precision` is gone.
 - **Registering locationSets no longer builds geometry** (#89). `registerLocationSets()` takes about 25 ms for the name-suggestion-index's 50,394 items, instead of 290 to 410. Checked against v4.0.0 with NSI's data: the same ids, the same results at 6,000 points and in random sequences of adding, removing, clearing and registering, and the same order by area.
 
 ## November 2026

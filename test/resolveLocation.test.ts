@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { LocationConflation } from '../src/location-conflation.ts';
 import type { Vec2, Vec3 } from '../src/types.ts';
+import type * as GeoJSON from 'geojson';
 import * as sample from './features.sample.ts';
 
 // Shared instance is safe here — these tests are read-only and do not mutate the cache.
@@ -28,6 +29,23 @@ describe('resolveLocation', () => {
       expect(result.feature.id).toBe('[0,0,100]');
       expect(result.feature.properties.id).toBe('[0,0,100]');
       expect(result.feature.properties.area).toBe(31415.93);    // area = Pi * 100 * 100
+    });
+
+    it('a very small circle keeps its shape', () => {
+      const [lon, lat, radius]: Vec3 = [8.67039, 49.41882, 0.01];   // 10 m
+      const result = loco.resolveLocation([lon, lat, radius]);
+      const ring = (result.feature.geometry as GeoJSON.Polygon).coordinates[0]!;
+      expect(ring).toHaveLength(11);    // 10 edges, closed
+      expect(ring[10]).toEqual(ring[0]!);
+      expect(new Set(ring.map(String)).size).toBe(10);
+
+      // Every vertex should be `radius` away from the center.
+      const kmPerDegree = 6378.137 * Math.PI / 180;
+      for (const [x, y] of ring) {
+        const dx = (x! - lon) * kmPerDegree * Math.cos(lat * Math.PI / 180);
+        const dy = (y! - lat) * kmPerDegree;
+        expect(Math.hypot(dx, dy)).toBeCloseTo(radius, 6);
+      }
     });
 
     it('invalid [lon, lat] Array throws an error', () => {
