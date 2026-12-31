@@ -372,7 +372,7 @@ export class LocationConflation {
       const feature: LocoFeature = {
         type: 'Feature',
         id,
-        properties: { id, area: Number(area.toFixed(2)) },
+        properties: { id, area },
         geometry: circleToPolygon([lon, lat], radius * 1000, EDGES),  // km to m
       };
       this._resolved.set(id, feature);
@@ -890,10 +890,10 @@ function _sortLocations(a: ValidatedLocation, b: ValidatedLocation): number {
  * We ensure that all resolved GeoJSON features have an `area` property.
  * The purpose of the `area` property is to enable rough size comparisons.
  * @param geom - The geometry to compute the area for
- * @returns  Area, in km², and truncated to 2 decimal places
+ * @returns  Area, in km²
  */
 function _getArea(geom: GeoJSON.Geometry): number {
-  return Number((calcArea.geometry(geom) / 1e6).toFixed(2));  // m² to km²
+  return calcArea.geometry(geom) / 1e6;  // m² to km²
 }
 
 
