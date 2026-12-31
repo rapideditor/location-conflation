@@ -2,6 +2,7 @@
 
 ## December 2026
 
+- **`locationSetsAt()` shares its results**, and returns a `ReadonlyMap` (breaking, for v5; see `decisions.md`). With the name-suggestion-index's data registered, a lookup in Seattle takes 1.8 µs instead of 14.6, and 0.8 instead of 4.4 on average over the world. Checked against v4.1.0: the same results, areas and order at 6,000 points and in random sequences of adding, removing, clearing and registering.
 - **Point-radius circles and areas are no longer rounded.** Rounding to 3 decimals (a grid of about 111 m) dated from the start of the project, and it distorted small circles or made them invalid. Unrounded circles don't need a minimum radius, and `geojson-precision` is gone. Areas were rounded to 2 decimals in km², so the smallest circles had an area of 0.
 - **Registering locationSets no longer builds geometry** (#89). `registerLocationSets()` takes about 25 ms for the name-suggestion-index's 50,394 items, instead of 290 to 410. Checked against v4.0.0 with NSI's data: the same ids, the same results at 6,000 points and in random sequences of adding, removing, clearing and registering, and the same order by area.
 

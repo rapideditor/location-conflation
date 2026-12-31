@@ -73,6 +73,10 @@ export class LocationConflation {
   // CountryCoder regions are looked up via CountryCoder's own spatial index.
   private _spatialIndex: ReturnType<typeof whichPolygon<{ id: string }>> | null;
 
+  // Results of `locationSetsAt()`, keyed by the ids of the locations that cover a point.
+  // Every point covered by the same locations gets the same result.  Emptied by `rebuildIndex()`.
+  private _lookups: Map<string, ReadonlyMap<LocationSetID, number>>;
+
   // Whether something has changed since the spatial index was built.
   // If so, the next call to `locationSetsAt()` will rebuild it.
   private _isIndexStale: boolean;
@@ -92,6 +96,7 @@ export class LocationConflation {
     this._setsExcluding = new Map();
     this._areas = new Map();
     this._spatialIndex = null;
+    this._lookups = new Map();
     this._isIndexStale = true;
 
     // Load any .geojson features from the input FeatureCollection.
@@ -681,6 +686,7 @@ export class LocationConflation {
    */
   rebuildIndex(): void {
     this._isIndexStale = false;   // (first, so that a bad geometry can't make every lookup throw)
+    this._lookups.clear();
 
     // Collect all unique component locationIDs referenced by the inverted index.
     const allLocationIDs = new Set([
@@ -720,6 +726,8 @@ export class LocationConflation {
    *
    * The returned `Map` gives callers O(1) `has(locationSetID)` membership tests (the common
    * "is this locationSet valid here?" check).
+   * It's shared by every call for a point covered by the same locations, so don't modify it.
+   * Make a copy if you need one to change: `new Map(result)`.
    * Results are not sorted — if you need them ordered, sort `[...result.entries()]` by value.
    *
    * Call {@link resolveLocationSet} on any returned ID if you need the actual GeoJSON feature.
@@ -736,9 +744,10 @@ export class LocationConflation {
    * const sorted = [...hits.entries()].sort((a, b) => a[1] - b[1]);
    * ```
    */
-  locationSetsAt(loc: Vec2): Map<LocationSetID, number> {
-    const results = new Map<LocationSetID, number>();
-    const isValidPoint = this._isValidPoint(loc);
+  locationSetsAt(loc: Vec2): ReadonlyMap<LocationSetID, number> {
+    if (!this._isValidPoint(loc)) return new Map();   // Out-of-range coordinates match nothing.
+
+    if (this._isIndexStale) this.rebuildIndex();
 
     // Two-pass design:
     //   1. For each component location covering the point, walk the inverted index to
@@ -751,38 +760,42 @@ export class LocationConflation {
     // which-polygon — membership is always derived from location hits via the inverted
     // index.  This keeps the spatial index small and avoids needing to resolve every
     // locationSet to a GeoJSON polygon, which is expensive.
-    const toExclude = new Set<LocationSetID>();
-
-    // Search the inverted index for occurrances of the given locationID.
-    const gather = (locationID: LocationID): void => {
-      for (const id of (this._setsIncluding.get(locationID) ?? [])) {
-        results.set(id, this._registered.get(id) ?? Infinity);
-      }
-      for (const id of (this._setsExcluding.get(locationID) ?? [])) {
-        toExclude.add(id);
-      }
-    };
+    const locationIDs: LocationID[] = [];
 
     // Country-coder components: delegate to CountryCoder's own spatial index.
     // CountryCoder models "world" as an aggregation of known administrative features,
     // which can be empty in places like open ocean/poles. We still guarantee `+[Q2]`
     // for any valid coordinate via special handling below.
-    if (isValidPoint) {
-      try {
-        for (const ccFeature of CountryCoder.featuresContaining(loc)) {
-          gather(ccFeature.properties.wikidata);
-        }
-      } catch {
-        // Defensive: treat lookup failures as "no CountryCoder matches".
+    try {
+      for (const ccFeature of CountryCoder.featuresContaining(loc)) {
+        locationIDs.push(ccFeature.properties.wikidata);
       }
+    } catch {
+      // Defensive: treat lookup failures as "no CountryCoder matches".
     }
 
     // Custom .geojson and point-radius components: use our which-polygon index
     // which-polygon returns null (not []) when multi=true and no matches
-    if (this._isIndexStale) this.rebuildIndex();
-    if (isValidPoint && this._spatialIndex) {
+    if (this._spatialIndex) {
       for (const props of (this._spatialIndex(loc, true) ?? [])) {
-        gather(props.id);
+        locationIDs.push(props.id);
+      }
+    }
+
+    // The rest depends only on which locations cover the point, so reuse the result if we have it.
+    const key = locationIDs.join(' ');   // (locationIDs can't contain spaces)
+    const found = this._lookups.get(key);
+    if (found) return found;
+
+    // Search the inverted index for occurrances of each locationID.
+    const results = new Map<LocationSetID, number>();
+    const toExclude = new Set<LocationSetID>();
+    for (const locationID of locationIDs) {
+      for (const id of (this._setsIncluding.get(locationID) ?? [])) {
+        results.set(id, this._registered.get(id) ?? Infinity);
+      }
+      for (const id of (this._setsExcluding.get(locationID) ?? [])) {
+        toExclude.add(id);
       }
     }
 
@@ -794,13 +807,14 @@ export class LocationConflation {
     // Our world means "any valid lon/lat in [-180..180] x [-90..90]", not just
     // CountryCoder's aggregated administrative coverage. Ensure `+[Q2]` is present
     // for valid coordinates unless that locationSet was explicitly excluded.
-    if (isValidPoint && !toExclude.has('+[Q2]')) {
+    if (!toExclude.has('+[Q2]')) {
       const worldArea = this._registered.get('+[Q2]');
       if (worldArea !== undefined) {
         results.set('+[Q2]', worldArea);
       }
     }
 
+    this._lookups.set(key, results);
     return results;
   }
 
